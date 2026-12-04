@@ -178,12 +178,31 @@ on public.dating_profiles for insert to authenticated
 with check (auth.uid() = user_id and profile_status = 'draft');
 
 drop policy if exists "Users update own dating profile" on public.dating_profiles;
-create policy "Users update own draft or paused dating profile"
+create policy "Users update own dating profile fields"
 on public.dating_profiles for update to authenticated
-using (auth.uid() = user_id and profile_status in ('draft', 'paused'))
-with check (auth.uid() = user_id and profile_status in ('draft', 'paused'));
--- Activation/suspension and edits to active profiles are reserved for trusted
--- moderation/server workflows; no client policy may self-approve a profile.
+using (auth.uid() = user_id and profile_status in ('draft', 'paused', 'active'))
+with check (auth.uid() = user_id and profile_status in ('draft', 'paused', 'active'));
+
+-- Owners may edit profile content while active, but cannot change moderation
+-- or publication state. Only trusted service-role workflows may change status.
+create or replace function public.laimaz_protect_profile_status()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if new.profile_status is distinct from old.profile_status
+     and coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Profile status can only be changed by a trusted server workflow';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists dating_profiles_protect_status on public.dating_profiles;
+create trigger dating_profiles_protect_status
+before update of profile_status on public.dating_profiles
+for each row execute function public.laimaz_protect_profile_status();
 
 -- Preferences are private to their owner.
 create policy "Users read own dating preferences"
