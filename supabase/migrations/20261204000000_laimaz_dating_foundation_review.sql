@@ -265,16 +265,10 @@ with check (
       and m.status = 'active'
       and (auth.uid() = m.user_a or auth.uid() = m.user_b)
   )
-  and not exists (
-    select 1 from public.user_blocks b
-    where (b.blocker_id = auth.uid() and b.blocked_id in (
-      select case when auth.uid() = m.user_a then m.user_b else m.user_a end
-      from public.conversations c
-      join public.matches m on m.id = c.match_id
-      where c.id = direct_messages.conversation_id
-    ))
-  )
 );
+-- Block-state enforcement in both directions must also be performed by the trusted
+-- message-send Edge Function before insertion; client RLS cannot safely inspect
+-- another user's private block list.
 
 -- Blocks: each user can manage and view only blocks they created.
 create policy "Users read blocks they created"
