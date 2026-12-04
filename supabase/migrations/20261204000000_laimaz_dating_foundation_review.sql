@@ -140,15 +140,17 @@ on public.dating_profiles for select to authenticated
 using (profile_status = 'active');
 
 drop policy if exists "Users create own dating profile" on public.dating_profiles;
-create policy "Users create own dating profile"
+create policy "Users create own draft dating profile"
 on public.dating_profiles for insert to authenticated
-with check (auth.uid() = user_id);
+with check (auth.uid() = user_id and profile_status = 'draft');
 
 drop policy if exists "Users update own dating profile" on public.dating_profiles;
-create policy "Users update own dating profile"
+create policy "Users update own draft or paused dating profile"
 on public.dating_profiles for update to authenticated
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using (auth.uid() = user_id and profile_status in ('draft', 'paused'))
+with check (auth.uid() = user_id and profile_status in ('draft', 'paused'));
+-- Activation/suspension and edits to active profiles are reserved for trusted
+-- moderation/server workflows; no client policy may self-approve a profile.
 
 -- Preferences are private to their owner.
 create policy "Users read own dating preferences"
@@ -176,9 +178,9 @@ using (
       and dp.profile_status = 'active'
   )
 );
-create policy "Users add own photo records"
+create policy "Users add own pending photo records"
 on public.profile_photos for insert to authenticated
-with check (auth.uid() = user_id);
+with check (auth.uid() = user_id and moderation_status = 'pending');
 create policy "Users update own pending photo records"
 on public.profile_photos for update to authenticated
 using (auth.uid() = user_id and moderation_status = 'pending')
@@ -201,9 +203,9 @@ using (
       and dp.profile_status = 'active'
   )
 );
-create policy "Users add own prompt answers"
+create policy "Users add own pending prompt answers"
 on public.profile_prompts for insert to authenticated
-with check (auth.uid() = user_id);
+with check (auth.uid() = user_id and moderation_status = 'pending');
 create policy "Users update own pending prompt answers"
 on public.profile_prompts for update to authenticated
 using (auth.uid() = user_id and moderation_status = 'pending')
@@ -217,9 +219,8 @@ using (auth.uid() = user_id);
 create policy "Users read likes they sent"
 on public.profile_likes for select to authenticated
 using (auth.uid() = sender_id);
-create policy "Users send likes as themselves"
-on public.profile_likes for insert to authenticated
-with check (auth.uid() = sender_id);
+-- Like creation is reserved for a trusted Edge Function until reciprocal-block,
+-- target-profile eligibility and rate-limit checks are implemented server-side.
 create policy "Users withdraw likes they sent"
 on public.profile_likes for delete to authenticated
 using (auth.uid() = sender_id);
@@ -253,22 +254,9 @@ using (
       and (auth.uid() = m.user_a or auth.uid() = m.user_b)
   )
 );
-create policy "Participants send messages as themselves"
-on public.direct_messages for insert to authenticated
-with check (
-  auth.uid() = sender_id
-  and exists (
-    select 1
-    from public.conversations c
-    join public.matches m on m.id = c.match_id
-    where c.id = direct_messages.conversation_id
-      and m.status = 'active'
-      and (auth.uid() = m.user_a or auth.uid() = m.user_b)
-  )
-);
--- Block-state enforcement in both directions must also be performed by the trusted
--- message-send Edge Function before insertion; client RLS cannot safely inspect
--- another user's private block list.
+-- Direct-message creation is reserved for a trusted Edge Function. This prevents
+-- client inserts until match participation, block state in both directions,
+-- rate limits and abuse controls are enforced server-side.
 
 -- Blocks: each user can manage and view only blocks they created.
 create policy "Users read blocks they created"
@@ -290,9 +278,9 @@ with check (auth.uid() = reporter_id);
 create policy "Users read own verification requests"
 on public.verification_requests for select to authenticated
 using (auth.uid() = user_id);
-create policy "Users create own verification requests"
+create policy "Users create own pending verification requests"
 on public.verification_requests for insert to authenticated
-with check (auth.uid() = user_id);
+with check (auth.uid() = user_id and status = 'pending');
 
 -- Supporting indexes for common lookups.
 create index if not exists dating_profiles_discovery_idx
