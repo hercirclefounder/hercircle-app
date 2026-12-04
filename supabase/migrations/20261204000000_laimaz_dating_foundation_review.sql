@@ -134,6 +134,39 @@ alter table public.user_reports enable row level security;
 alter table public.verification_requests enable row level security;
 
 -- Public-facing profile fields only. Private preferences and account data stay elsewhere.
+-- Make policy creation repeatable when this review migration is re-applied.
+drop policy if exists "Active dating profiles are discoverable" on public.dating_profiles;
+drop policy if exists "Users create own draft dating profile" on public.dating_profiles;
+drop policy if exists "Users update own draft or paused dating profile" on public.dating_profiles;
+drop policy if exists "Users read own dating preferences" on public.dating_preferences;
+drop policy if exists "Users create own dating preferences" on public.dating_preferences;
+drop policy if exists "Users update own dating preferences" on public.dating_preferences;
+drop policy if exists "Users read own photo records" on public.profile_photos;
+drop policy if exists "Approved photos are discoverable" on public.profile_photos;
+drop policy if exists "Users add own pending photo records" on public.profile_photos;
+drop policy if exists "Users update own pending photo records" on public.profile_photos;
+drop policy if exists "Users delete own photo records" on public.profile_photos;
+drop policy if exists "Users read own prompt answers" on public.profile_prompts;
+drop policy if exists "Approved prompts are discoverable" on public.profile_prompts;
+drop policy if exists "Users add own pending prompt answers" on public.profile_prompts;
+drop policy if exists "Users update own pending prompt answers" on public.profile_prompts;
+drop policy if exists "Users delete own prompt answers" on public.profile_prompts;
+drop policy if exists "Users read likes they sent" on public.profile_likes;
+drop policy if exists "Users withdraw likes they sent" on public.profile_likes;
+drop policy if exists "Matched users read their matches" on public.matches;
+drop policy if exists "Participants read conversations" on public.conversations;
+drop policy if exists "Participants read direct messages" on public.direct_messages;
+drop policy if exists "Users read blocks they created" on public.user_blocks;
+drop policy if exists "Users block others as themselves" on public.user_blocks;
+drop policy if exists "Users remove blocks they created" on public.user_blocks;
+drop policy if exists "Users submit reports as themselves" on public.user_reports;
+drop policy if exists "Users read own verification requests" on public.verification_requests;
+drop policy if exists "Users create own pending verification requests" on public.verification_requests;
+
+create policy "Users read own dating profile"
+on public.dating_profiles for select to authenticated
+using (auth.uid() = user_id);
+
 drop policy if exists "Active dating profiles are discoverable" on public.dating_profiles;
 create policy "Active dating profiles are discoverable"
 on public.dating_profiles for select to authenticated
@@ -281,6 +314,33 @@ using (auth.uid() = user_id);
 create policy "Users create own pending verification requests"
 on public.verification_requests for insert to authenticated
 with check (auth.uid() = user_id and status = 'pending');
+
+-- Maintain updated_at consistently for editable profile/preferences/prompt rows.
+create or replace function public.laimaz_set_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  new.updated_at := now();
+  return new;
+end;
+$;
+
+drop trigger if exists dating_profiles_set_updated_at on public.dating_profiles;
+create trigger dating_profiles_set_updated_at
+before update on public.dating_profiles
+for each row execute function public.laimaz_set_updated_at();
+
+drop trigger if exists dating_preferences_set_updated_at on public.dating_preferences;
+create trigger dating_preferences_set_updated_at
+before update on public.dating_preferences
+for each row execute function public.laimaz_set_updated_at();
+
+drop trigger if exists profile_prompts_set_updated_at on public.profile_prompts;
+create trigger profile_prompts_set_updated_at
+before update on public.profile_prompts
+for each row execute function public.laimaz_set_updated_at();
 
 -- Supporting indexes for common lookups.
 create index if not exists dating_profiles_discovery_idx
