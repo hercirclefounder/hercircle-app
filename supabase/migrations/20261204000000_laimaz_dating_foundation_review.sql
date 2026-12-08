@@ -230,7 +230,7 @@ create or replace function public.laimaz_protect_profile_status()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if new.profile_status is distinct from old.profile_status
      and coalesce(auth.role(), '') <> 'service_role' then
@@ -238,7 +238,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists dating_profiles_protect_status on public.dating_profiles;
 create trigger dating_profiles_protect_status
@@ -380,12 +380,12 @@ create or replace function public.laimaz_set_updated_at()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   new.updated_at := now();
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists dating_profiles_set_updated_at on public.dating_profiles;
 create trigger dating_profiles_set_updated_at
