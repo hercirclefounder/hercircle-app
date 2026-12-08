@@ -28,9 +28,6 @@ create table public.dating_preferences (
   preferred_genders text[] not null default '{}',
   preferred_relationship_intentions text[] not null default '{serious,marriage_minded,open_to_serious}',
   preferred_cities text[] not null default '{}',
-  constraint dating_preferences_gender_values check (
-    preferred_genders <@ array['woman', 'man', 'non_binary']::text[]
-  ),
   constraint dating_preferences_intention_values check (
     preferred_relationship_intentions <@ array['serious', 'marriage_minded', 'open_to_serious']::text[]
   ),
@@ -273,11 +270,11 @@ using (
 );
 create policy "Users add own pending photo records"
 on public.profile_photos for insert to authenticated
-with check (auth.uid() = user_id and moderation_status = 'pending');
+with check (auth.uid() = user_id and moderation_status = 'pending' and storage_path like auth.uid()::text || '/%');
 create policy "Users update own pending photo records"
 on public.profile_photos for update to authenticated
 using (auth.uid() = user_id and moderation_status = 'pending')
-with check (auth.uid() = user_id and moderation_status = 'pending');
+with check (auth.uid() = user_id and moderation_status = 'pending' and storage_path like auth.uid()::text || '/%');
 create policy "Users delete own photo records"
 on public.profile_photos for delete to authenticated
 using (auth.uid() = user_id);
